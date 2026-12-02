@@ -1,0 +1,4 @@
+npm init
+create app.js
+create server.js
+install nodemon to start server
