@@ -88,6 +88,7 @@ exports.updatePassword = async(req ,res, next)=>{
         data:user
     });
 }
+
 exports.forgotPassword = async(req ,res ,next)=>{
     const user = await User.findOne({email:req.body.email});
     if(!user){
