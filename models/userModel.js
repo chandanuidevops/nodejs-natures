@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const validator = require('validator')
 const bcrypt = require('bcrypt')
 const crypto = require('crypto')
-const userSchema = mongoose.Schema({
+const userSchema =new mongoose.Schema({
     name:{
         type:String,
         required:[true,'Name is required']
@@ -43,6 +43,7 @@ const userSchema = mongoose.Schema({
     },
     passwordResetToken:String,
     passwordResetExpires:Date,
+    photo:{type:String},
     active:{
         type:Boolean,
         default:true,
@@ -51,6 +52,7 @@ const userSchema = mongoose.Schema({
 });
 
 userSchema.pre('save',async function(next){
+     if (!this.isModified('password')) return ;
     this.password=await bcrypt.hash(this.password,12);
     this.confirmPassword=undefined
 });
@@ -60,11 +62,12 @@ userSchema.methods.correctPassword = async function(
 ){
     return await bcrypt.compare(candidatePassword,userPassword)
 }
-userSchema.methods.createPasswordTokenName = async function(){
+userSchema.methods.createPasswordTokenName =  function(){
     const resetToken = crypto.randomBytes(32).toString('hex');
-    this.passwordResetToken = crypto.createHash(256).update(resetToken).digest('hex');
+    this.passwordResetToken = crypto.createHash('sha256').update(resetToken).digest('hex');
     this.passwordResetExpires = Date.now()+10*60*1000
-    console.log( this.passwordResetToken)
+ 
+    return resetToken
 }
-const User = new mongoose.model('User',userSchema);
+const User =  mongoose.model('User',userSchema);
 module.exports = User

@@ -1,6 +1,7 @@
 const User = require('../models/userModel');
 const jwt = require('jsonwebtoken');
-const {promisify} = require('util')
+const {promisify} = require('util');
+const crypto = require('crypto');
 const signToken = (id)=>{
    return jwt.sign({
     id:id
@@ -45,7 +46,7 @@ exports.login = async(req ,res ,next)=>{
                 throw new Error('Please provide email and password!d')
             }
             const user =await User.findOne({email}).select('+password -__v')
-            console.log(user.password)
+          
             if(!user || !await user.correctPassword(password,user.password)){
                   throw new Error('Invalid email or password')
             }
@@ -69,7 +70,7 @@ exports.updatePassword = async(req ,res, next)=>{
 
   try {
         //check if current password is correct
-        console.log(req.body.currentPassword,req.user.password)
+     
     if (!await user.correctPassword(req.body.currentPassword,req.user.password)){
         throw new Error("invalid current password")
     }
@@ -84,26 +85,69 @@ exports.updatePassword = async(req ,res, next)=>{
             error:error.message
         })
   }
-    res.status(200).json({
-        data:user
-    });
+  
 }
 
 exports.forgotPassword = async(req ,res ,next)=>{
-    const user = await User.findOne({email:req.body.email});
-    if(!user){
-        throw new Error('There is no user with this email')
+    try {
+        const user = await User.findOne({email:req.body.email});
+        if(!user){
+            throw new Error('There is no user with this email')
+        }
+        //genearate random token
+        const resetToken = user.createPasswordTokenName();
+        await user.save({validateBeforeSave: false});
+        const resetUrl = `${req.protocol}://${req.get('host')}/api/v1/users/resetPassword/${resetToken}`
+        const message = `Forgot your password? Submit aPATCH request with your new password to : ${resetUrl}`;
+        res.status(200).json({
+            status:'success',
+            message:'Token sent to your email',
+            resetUrl
+        })
+    } catch (error) {
+           res.status(400).json({
+            status:'failed',
+            error:error.message
+        })
     }
-    //genearate random token
-    const resetToken = user.createPasswordTokenName()
-   // console.log(user)
+ 
+}
+exports.resetPassword = async(req,res,next)=>{
+    try {
+        const hashedToken = crypto.createHash('sha256').update(req.params.token).digest('hex');
+        const user = await User.findOne({
+            passwordResetToken:hashedToken,
+            passwordResetExpires:{$gte:Date.now()}
+        });
+     
+        if(!user){
+            throw new Error('Token is invalid or has expired')
+        }  
+        user.password =req.body.password;
+        user.confirmPassword = req.body.confirmPassword   ;
+        user.passwordResetToken=undefined;
+        user.passwordResetExpires=undefined;
+        await user.save()
+        createAndSendToken(user,200,res)
+
+    } catch (error) {
+             res.status(400).json({
+            status:'failed',
+            error:error.message
+        })
+    }
+
 }
 exports.protect = async(req,res,next)=>{
-    let token
-    if(req.headers.authorization &&  req.headers.authorization.startsWith('Bearer')){
-        token =  req.headers.authorization.split(' ')[1]
-    }
+
       try {
+            let token
+            if(req.headers.authorization &&  req.headers.authorization.startsWith('Bearer')){
+                token =  req.headers.authorization.split(' ')[1]
+            }
+            if(!token){
+                throw new Error('You are not authorised')
+            }
             const decode = await promisify(jwt.verify)(token, process.env.JWT_SECRET)
             
             const currentUser = await User.findById(decode.id).select('+password')
@@ -112,7 +156,7 @@ exports.protect = async(req,res,next)=>{
             }
             req.user = currentUser
             res.locals.user = currentUser
-        //   console.log( req.user)
+     
             next()
       } catch (error) {
          res.status(401).json({
@@ -121,3 +165,4 @@ exports.protect = async(req,res,next)=>{
         })
       }
 }
+
